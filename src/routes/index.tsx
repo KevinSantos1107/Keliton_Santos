@@ -448,7 +448,7 @@ function Livro() {
       <button
         aria-label={tocando ? "Pausar música" : "Tocar música"}
         onClick={() => { if (tocando) { audio.current?.pause(); setTocando(false); } else tocar(); }}
-        className="font-ui absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/80 text-primary shadow-sm backdrop-blur-sm transition hover:border-primary sm:right-4 sm:top-4"
+        className="font-ui absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/95 text-primary shadow-sm transition hover:border-primary sm:right-4 sm:top-4 md:bg-background/80 md:backdrop-blur-sm"
       >
         {tocando ? (
           <span className="flex h-4 items-end gap-0.5">{[0, 1, 2].map((i) => <span key={i} className="barra w-0.5 bg-primary" style={{ animationDelay: `${i * 0.15}s` }} />)}</span>
@@ -460,12 +460,12 @@ function Livro() {
           <button
             aria-label="Página anterior"
             onClick={anterior}
-            className="font-ui absolute bottom-4 left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/85 text-xl text-primary shadow-sm backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11"
+            className="font-ui absolute bottom-4 left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/95 text-xl text-primary shadow-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11 md:bg-background/85 md:backdrop-blur-sm"
           >
             ‹
           </button>
 
-          <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-primary/25 bg-background/80 px-3.5 py-1 backdrop-blur-sm sm:bottom-6">
+          <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-primary/25 bg-background/95 px-3.5 py-1 sm:bottom-6 md:bg-background/80 md:backdrop-blur-sm">
             <p className="font-ui whitespace-nowrap text-[10px] uppercase tracking-[0.2em] text-muted-foreground sm:text-[11px]">
               {rotuloAtual} · {pagina}/{total - 1}
             </p>
@@ -476,7 +476,7 @@ function Livro() {
         <button
           aria-label="Próxima página"
           onClick={proxima}
-          className="font-ui absolute bottom-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/85 text-xl text-primary shadow-sm backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11"
+          className="font-ui absolute bottom-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/95 text-xl text-primary shadow-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11 md:bg-background/85 md:backdrop-blur-sm"
         >
           ›
         </button>
