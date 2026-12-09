@@ -397,21 +397,20 @@ export function patchPortraitReverseBack(rawPageFlip: unknown): void {
     coverBusy = true;
     const base = curEl.style.cssText;
     const baseTransform = curEl.style.transform || "";
-    const duration = 550;
+    const duration = 800;
     const t0 = performance.now();
-    // Configura estilos estáticos uma única vez; no rAF anima apenas `transform` (GPU-only)
-    el.style.cssText = base;
-    el.style.display = "block";
-    el.style.zIndex = "999";
-    el.style.clipPath = "none";
-    el.style.transformOrigin = "0 50%";
-    el.style.backfaceVisibility = "hidden";
-    el.style.boxShadow = "0 12px 28px rgba(0,0,0,0.22)";
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / duration);
       const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       const angle = -90 * (1 - e);
+      el.style.cssText = base;
+      el.style.display = "block";
+      el.style.zIndex = "999";
+      el.style.clipPath = "none";
+      el.style.transformOrigin = "0 50%";
+      el.style.backfaceVisibility = "hidden";
       el.style.transform = `${baseTransform} perspective(2200px) rotateY(${angle}deg)`;
+      el.style.boxShadow = `0 0 ${40 * (1 - e)}px rgba(0,0,0,${0.35 * (1 - e)})`;
       if (t < 1) {
         requestAnimationFrame(step);
       } else {
@@ -432,21 +431,24 @@ export function patchPortraitReverseBack(rawPageFlip: unknown): void {
     const base = el.style.cssText;
     const baseTransform = el.style.transform || "";
     pf.turnToPage(cur + 1);
-    // Configura estilos estáticos uma única vez no mesmo frame síncrono; no rAF anima apenas `transform`
+    // Mantém a capa visível no mesmo frame síncrono para evitar piscada antes do rAF
     el.style.cssText = base;
     el.style.display = "block";
     el.style.zIndex = "999";
-    el.style.clipPath = "none";
-    el.style.transformOrigin = "0 50%";
-    el.style.backfaceVisibility = "hidden";
-    el.style.boxShadow = "0 12px 28px rgba(0,0,0,0.22)";
-    const duration = 550;
+    const duration = 800;
     const t0 = performance.now();
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / duration);
       const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
       const angle = -90 * e;
+      el.style.cssText = base;
+      el.style.display = "block";
+      el.style.zIndex = "999";
+      el.style.clipPath = "none";
+      el.style.transformOrigin = "0 50%";
+      el.style.backfaceVisibility = "hidden";
       el.style.transform = `${baseTransform} perspective(2200px) rotateY(${angle}deg)`;
+      el.style.boxShadow = `0 0 ${40 * e}px rgba(0,0,0,${0.35 * e})`;
       if (t < 1) {
         requestAnimationFrame(step);
       } else {
