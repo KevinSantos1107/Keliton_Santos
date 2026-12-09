@@ -29,26 +29,38 @@ export const Route = createFileRoute("/")({
 });
 
 function useScrollVerticalNoLivro() {
-  const toqueInicio = useRef<{ x: number; y: number } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
 
-  const onTouchStart = (e: TouchEvent<HTMLDivElement>) => {
-    const t = e.touches[0];
-    if (t) toqueInicio.current = { x: t.clientX, y: t.clientY };
-  };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
 
-  const onTouchMove = (e: TouchEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (el.scrollHeight <= el.clientHeight) return;
-    const t = e.touches[0];
-    const ini = toqueInicio.current;
-    if (!t || !ini) return;
-    const dx = Math.abs(t.clientX - ini.x);
-    const dy = Math.abs(t.clientY - ini.y);
-    // Permite rolar textos longos na vertical sem que o page-flip intercepte o gesto
-    if (dy > dx) e.stopPropagation();
-  };
+    let inicio: { x: number; y: number } | null = null;
 
-  return { onTouchStart, onTouchMove };
+    const onTouchStart = (e: globalThis.TouchEvent) => {
+      const t = e.touches[0];
+      inicio = t ? { x: t.clientX, y: t.clientY } : null;
+    };
+
+    const onTouchMove = (e: globalThis.TouchEvent) => {
+      if (el.scrollHeight <= el.clientHeight || !inicio) return;
+      const t = e.touches[0];
+      if (!t) return;
+      const dx = Math.abs(t.clientX - inicio.x);
+      const dy = Math.abs(t.clientY - inicio.y);
+      // Impede que o window listener do page-flip intercepte o scroll vertical
+      if (dy > dx) e.stopPropagation();
+    };
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: true });
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+    };
+  }, []);
+
+  return ref;
 }
 
 type PaginaProps = { children: ReactNode; hard?: boolean; className?: string };
@@ -70,10 +82,10 @@ const Foto = memo(function Foto({ src, alt, filtro, posicao = "" }: { src: strin
 });
 
 const PaginaTexto = memo(function PaginaTexto({ n, titulo, children }: { n: string; titulo: string; children: ReactNode }) {
-  const scrollHandlers = useScrollVerticalNoLivro();
+  const scrollRef = useScrollVerticalNoLivro();
   return (
     <div
-      {...scrollHandlers}
+      ref={scrollRef}
       className="pagina-scroll flex h-full flex-col overflow-y-auto px-6 pt-14 pb-20 sm:px-9 md:px-11 md:py-10"
     >
       <div className="my-auto mx-auto w-full max-w-[44ch]">
@@ -156,7 +168,8 @@ function Livro() {
   const audio = useRef<HTMLAudioElement>(null);
   const livro = useRef<LivroRef | null>(null);
   const somCtx = useRef<AudioContext | null>(null);
-  const scrollCarta = useScrollVerticalNoLivro();
+  const toqueTap = useRef<{ x: number; y: number; tempo: number } | null>(null);
+  const scrollCartaRef = useScrollVerticalNoLivro();
 
   useEffect(() => {
     const medir = () => {
@@ -282,7 +295,7 @@ function Livro() {
     <Pagina key="f5"><Foto src={carta} alt="Pastor Keliton com a família" /></Pagina>,
     <Pagina key="t5">
       <div
-        {...scrollCarta}
+        ref={scrollCartaRef}
         className="pagina-scroll flex h-full flex-col overflow-y-auto px-6 pt-14 pb-20 sm:px-9 md:px-10 md:py-10"
       >
         <div className="my-auto mx-auto w-full max-w-[42ch]">
@@ -309,10 +322,42 @@ function Livro() {
   const total = paginas.length;
   const rotuloAtual = ROTULOS_PAGINAS[pagina] ?? "";
 
+  const aoTocarLivro = (e: TouchEvent<HTMLDivElement>) => {
+    if (!tam.celular) return;
+    const t = e.touches[0];
+    toqueTap.current = t ? { x: t.clientX, y: t.clientY, tempo: Date.now() } : null;
+  };
+
+  const aoSoltarLivro = (e: TouchEvent<HTMLDivElement>) => {
+    if (!tam.celular || !toqueTap.current) return;
+    const ini = toqueTap.current;
+    toqueTap.current = null;
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const alvo = e.target as HTMLElement | null;
+    if (alvo?.closest("button, a, input, [role='button']")) return;
+    const dx = Math.abs(t.clientX - ini.x);
+    const dy = Math.abs(t.clientY - ini.y);
+    // Toque rápido no mobile vira a página (igual ao clique no desktop)
+    if (dx < 10 && dy < 10 && Date.now() - ini.tempo < 300) {
+      e.preventDefault();
+      const rect = e.currentTarget.getBoundingClientRect();
+      if (pagina === 0 || t.clientX >= rect.left + rect.width * 0.35) {
+        proxima();
+      } else {
+        anterior();
+      }
+    }
+  };
+
   return (
     <main className="livro relative flex h-[100dvh] w-full items-center justify-center overflow-hidden select-none">
       <audio ref={audio} src={trilha} loop preload="none" />
-      <div className={tam.celular ? "h-full w-full" : "h-[90vh] w-[min(94vw,1320px)]"}>
+      <div
+        onTouchStart={aoTocarLivro}
+        onTouchEnd={aoSoltarLivro}
+        className={tam.celular ? "h-full w-full" : "h-[90vh] w-[min(94vw,1320px)]"}
+      >
         {montado && (
           <Suspense fallback={null}>
             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
@@ -320,7 +365,7 @@ function Livro() {
               ref={livro}
               width={tam.w} height={tam.h} size="stretch"
               minWidth={tam.celular ? Math.round(tam.w * 0.9) : 280} maxWidth={tam.celular ? tam.w : 660} minHeight={tam.celular ? Math.round(tam.h * 0.9) : 400} maxHeight={tam.celular ? tam.h : 1000}
-              drawShadow maxShadowOpacity={0.55} showCover usePortrait={tam.celular} startPage={pagina} mobileScrollSupport={false}
+              drawShadow maxShadowOpacity={0.55} showCover usePortrait={tam.celular} startPage={pagina} mobileScrollSupport={true}
               flippingTime={800} useMouseEvents clickEventForward showPageCorners
               className="livro-flip" style={{}}
               onInit={() => { const pf = livro.current?.pageFlip(); patchPortraitBackFlip(pf); patchPortraitReverseBack(pf); }}
