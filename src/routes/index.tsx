@@ -99,7 +99,7 @@ const Foto = memo(function Foto({ src, alt, filtro, posicao = "" }: { src: strin
   return (
     <div className="flex h-full items-center justify-center p-5 pb-16 sm:p-8 sm:pb-16 md:p-10">
       <div className="foto-moldura h-full w-full">
-        <img src={src} alt={alt} decoding="async" className={`h-full w-full object-cover ${posicao} ${filtro ?? ""}`} />
+        <img src={src} alt={alt} className={`h-full w-full object-cover ${posicao} ${filtro ?? ""}`} />
       </div>
     </div>
   );
@@ -194,8 +194,41 @@ function Livro() {
   const audio = useRef<HTMLAudioElement>(null);
   const livro = useRef<LivroRef | null>(null);
   const somCtx = useRef<AudioContext | null>(null);
+  const somBuf = useRef<AudioBuffer | null>(null);
+  const fotosPreload = useRef<HTMLImageElement[]>([]);
   const toqueTap = useRef<{ x: number; y: number; tempo: number } | null>(null);
   const scrollCartaRef = useScrollVerticalNoLivro();
+
+  useEffect(() => {
+    // Pré-carrega imediatamente todas as fontes (inclusive de páginas ocultas) para não desformatar ao virar
+    if ("fonts" in document) {
+      const fontes = [
+        '400 16px "Cormorant Garamond"',
+        '500 18px "Cormorant Garamond"',
+        'italic 400 16px "Cormorant Garamond"',
+        '400 14px "Inter"',
+        '500 14px "Inter"',
+        '500 24px "Caveat"',
+        '600 24px "Caveat"',
+      ];
+      for (const f of fontes) {
+        document.fonts.load(f).catch(() => {});
+      }
+    }
+
+    // Baixa e decodifica as fotos em ordem de leitura desde o início, mantendo referência em memória
+    const fotos = [quem, inicio, crescimento, consagracao, carta];
+    fotosPreload.current = fotos.map((src) => {
+      const img = new Image();
+      img.src = src;
+      img.decode?.().catch(() => {});
+      return img;
+    });
+
+    return () => {
+      fotosPreload.current = [];
+    };
+  }, []);
 
   useEffect(() => {
     const medir = () => {
@@ -222,10 +255,14 @@ function Livro() {
     try {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = somCtx.current ?? (somCtx.current = new Ctx());
-      const dur = 0.45;
-      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) { const t = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * t) ** 2 * (0.6 + 0.4 * Math.random()); }
+      let buf = somBuf.current;
+      if (!buf) {
+        const dur = 0.45;
+        buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) { const t = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * t) ** 2 * (0.6 + 0.4 * Math.random()); }
+        somBuf.current = buf;
+      }
       const src = ctx.createBufferSource(); src.buffer = buf;
       const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2400; f.Q.value = 0.6;
       const g = ctx.createGain(); g.gain.value = 0.06;
