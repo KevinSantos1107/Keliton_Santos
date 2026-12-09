@@ -82,6 +82,17 @@ type PageFlipLike = {
 const FORWARD = 0;
 const BACK = 1;
 
+let verticalScrollUntil = 0;
+
+export function markVerticalScroll(active: boolean): void {
+  // Mantém uma janela curta após o touchend para bloquear o flip residual do page-flip
+  verticalScrollUntil = active ? Number.MAX_SAFE_INTEGER : Date.now() + 180;
+}
+
+export function isVerticalScrollBlocked(): boolean {
+  return Date.now() < verticalScrollUntil;
+}
+
 function rotatePoint(p: Point, angle: number): Point {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
@@ -420,6 +431,10 @@ export function patchPortraitReverseBack(rawPageFlip: unknown): void {
     const base = el.style.cssText;
     const baseTransform = el.style.transform || "";
     pf.turnToPage(cur + 1);
+    // Mantém a capa visível no mesmo frame síncrono para evitar piscada antes do rAF
+    el.style.cssText = base;
+    el.style.display = "block";
+    el.style.zIndex = "999";
     const duration = 800;
     const t0 = performance.now();
     const step = (now: number) => {
@@ -457,6 +472,7 @@ export function patchPortraitReverseBack(rawPageFlip: unknown): void {
 
   const origFlipNext = pf.flipNext.bind(pf);
   pf.flipNext = (corner = "top") => {
+    if (isVerticalScrollBlocked()) return;
     if (render.getOrientation() === "portrait" && forwardFromHard()) return;
     origFlipNext(corner);
   };
@@ -507,12 +523,34 @@ export function patchPortraitReverseBack(rawPageFlip: unknown): void {
   };
 
   pf.flipPrev = (corner = "top") => {
+    if (isVerticalScrollBlocked()) return;
     if (render.getOrientation() !== "portrait") return origFlipPrev(corner);
     reverseBack(corner);
   };
 
+  // Block page-flip touch/flip triggers while user is scrolling vertically
+  const pfTouch = pf as PortraitBookLike & {
+    startUserTouch?: (pos: Point) => void;
+    userMove?: (pos: Point, isTouch: boolean) => void;
+  };
+  if (typeof pfTouch.startUserTouch === "function") {
+    const origStartTouch = pfTouch.startUserTouch.bind(pf);
+    pfTouch.startUserTouch = (pos: Point) => {
+      if (isVerticalScrollBlocked()) return;
+      origStartTouch(pos);
+    };
+  }
+  if (typeof pfTouch.userMove === "function") {
+    const origUserMove = pfTouch.userMove.bind(pf);
+    pfTouch.userMove = (pos: Point, isTouch: boolean) => {
+      if (isTouch && isVerticalScrollBlocked()) return;
+      origUserMove(pos, isTouch);
+    };
+  }
+
   // Taps on the left side of the page in portrait use the same reversed turn.
   fc.flip = (globalPos: Point) => {
+    if (isVerticalScrollBlocked()) return;
     if (render.getOrientation() === "portrait") {
       const bookPos = render.convertToBook(globalPos);
       if (fc.getDirectionByPoint(bookPos) === BACK) {

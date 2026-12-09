@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { forwardRef, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
-import { patchPortraitBackFlip, patchPortraitReverseBack } from "@/lib/patchPageFlip";
+import { createContext, forwardRef, lazy, memo, Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { isVerticalScrollBlocked, markVerticalScroll, patchPortraitBackFlip, patchPortraitReverseBack } from "@/lib/patchPageFlip";
+
+const PaginaAtualContext = createContext({ pagina: 0, celular: false });
 
 const HTMLFlipBook = lazy(() => import("react-pageflip"));
 import capa from "@/assets/pai-capa.jpg";
@@ -36,27 +38,49 @@ function useScrollVerticalNoLivro() {
     if (!el) return;
 
     let inicio: { x: number; y: number } | null = null;
+    let rolando = false;
 
     const onTouchStart = (e: globalThis.TouchEvent) => {
       const t = e.touches[0];
       inicio = t ? { x: t.clientX, y: t.clientY } : null;
+      rolando = false;
     };
 
     const onTouchMove = (e: globalThis.TouchEvent) => {
       if (el.scrollHeight <= el.clientHeight || !inicio) return;
       const t = e.touches[0];
       if (!t) return;
+      if (rolando) {
+        e.stopPropagation();
+        return;
+      }
       const dx = Math.abs(t.clientX - inicio.x);
       const dy = Math.abs(t.clientY - inicio.y);
-      // Impede que o window listener do page-flip intercepte o scroll vertical
-      if (dy > dx) e.stopPropagation();
+      // Trava o gesto como scroll vertical assim que dy > dx, impedindo que o page-flip vire a página
+      if (dy > 6 && dy > dx) {
+        rolando = true;
+        markVerticalScroll(true);
+        e.stopPropagation();
+      }
+    };
+
+    const finalizarScroll = () => {
+      if (rolando) {
+        rolando = false;
+        markVerticalScroll(false);
+      }
+      inicio = null;
     };
 
     el.addEventListener("touchstart", onTouchStart, { passive: true });
     el.addEventListener("touchmove", onTouchMove, { passive: true });
+    el.addEventListener("touchend", finalizarScroll, { passive: true });
+    el.addEventListener("touchcancel", finalizarScroll, { passive: true });
     return () => {
       el.removeEventListener("touchstart", onTouchStart);
       el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", finalizarScroll);
+      el.removeEventListener("touchcancel", finalizarScroll);
     };
   }, []);
 
@@ -114,7 +138,9 @@ const CARTA = [
 const TEXTO_CARTA = CARTA.join("");
 const TOTAL_CARTA = TEXTO_CARTA.length;
 
-const Escrita = memo(function Escrita({ ativo }: { ativo: boolean }) {
+const Escrita = memo(function Escrita() {
+  const { pagina, celular } = useContext(PaginaAtualContext);
+  const ativo = celular ? pagina >= 10 : pagina >= 9;
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!ativo || n >= TOTAL_CARTA) return;
@@ -225,7 +251,7 @@ function Livro() {
     return () => window.removeEventListener("keydown", k);
   }, [proxima, anterior]);
 
-  const paginas = [
+  const paginas = useMemo(() => [
     <Pagina key="capa" hard className="capa">
       <div className="flex h-full flex-col items-center justify-center px-6 py-8 text-center">
         <div className="capa-retrato mb-4 h-28 w-28 overflow-hidden rounded-full sm:mb-6 sm:h-36 sm:w-36 md:h-40 md:w-40">
@@ -301,7 +327,7 @@ function Livro() {
         <div className="my-auto mx-auto w-full max-w-[42ch]">
           <p className="font-ui text-[11px] uppercase tracking-[0.35em] text-primary sm:text-xs">Uma carta para você</p>
           <div className="ornamento mt-3 mb-2 !mx-0 w-14" />
-          <Escrita ativo={tam.celular ? pagina >= 10 : pagina >= 9} />
+          <Escrita />
         </div>
       </div>
     </Pagina>,
@@ -318,9 +344,10 @@ function Livro() {
         <div className="ornamento mx-auto mt-6" />
       </div>
     </Pagina>,
-  ];
+  ], [proxima, scrollCartaRef]);
   const total = paginas.length;
   const rotuloAtual = ROTULOS_PAGINAS[pagina] ?? "";
+  const contextoPagina = useMemo(() => ({ pagina, celular: tam.celular }), [pagina, tam.celular]);
 
   const aoTocarLivro = (e: TouchEvent<HTMLDivElement>) => {
     if (!tam.celular) return;
@@ -332,6 +359,7 @@ function Livro() {
     if (!tam.celular || !toqueTap.current) return;
     const ini = toqueTap.current;
     toqueTap.current = null;
+    if (isVerticalScrollBlocked()) return;
     const t = e.changedTouches[0];
     if (!t) return;
     const alvo = e.target as HTMLElement | null;
@@ -359,21 +387,24 @@ function Livro() {
         className={tam.celular ? "h-full w-full" : "h-[90vh] w-[min(94vw,1320px)]"}
       >
         {montado && (
-          <Suspense fallback={null}>
-            {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-            <HTMLFlipBook {...({} as any)} key={`${tam.w}x${tam.h}`}
-              ref={livro}
-              width={tam.w} height={tam.h} size="stretch"
-              minWidth={tam.celular ? Math.round(tam.w * 0.9) : 280} maxWidth={tam.celular ? tam.w : 660} minHeight={tam.celular ? Math.round(tam.h * 0.9) : 400} maxHeight={tam.celular ? tam.h : 1000}
-              drawShadow maxShadowOpacity={0.55} showCover usePortrait={tam.celular} startPage={pagina} mobileScrollSupport={true}
-              flippingTime={800} useMouseEvents clickEventForward showPageCorners
-              className="livro-flip" style={{}}
-              onInit={() => { const pf = livro.current?.pageFlip(); patchPortraitBackFlip(pf); patchPortraitReverseBack(pf); }}
-              onFlip={(e: { data: number }) => { setPagina(e.data); somPapel(); tocar(); }}
-            >
-              {paginas}
-            </HTMLFlipBook>
-          </Suspense>
+          <PaginaAtualContext.Provider value={contextoPagina}>
+            <Suspense fallback={null}>
+              {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+              <HTMLFlipBook {...({} as any)} key={`${tam.w}x${tam.h}`}
+                ref={livro}
+                width={tam.w} height={tam.h} size="stretch"
+                minWidth={tam.celular ? Math.round(tam.w * 0.9) : 280} maxWidth={tam.celular ? tam.w : 660} minHeight={tam.celular ? Math.round(tam.h * 0.9) : 400} maxHeight={tam.celular ? tam.h : 1000}
+                drawShadow maxShadowOpacity={0.55} showCover usePortrait={tam.celular} startPage={pagina} mobileScrollSupport={true}
+                renderOnlyPageLengthChange={true}
+                flippingTime={800} useMouseEvents clickEventForward showPageCorners
+                className="livro-flip" style={{}}
+                onInit={() => { const pf = livro.current?.pageFlip(); patchPortraitBackFlip(pf); patchPortraitReverseBack(pf); }}
+                onFlip={(e: { data: number }) => { setPagina(e.data); somPapel(); tocar(); }}
+              >
+                {paginas}
+              </HTMLFlipBook>
+            </Suspense>
+          </PaginaAtualContext.Provider>
         )}
       </div>
 
