@@ -169,11 +169,12 @@
 .ornamento { margin-inline: auto; }
 @media (min-width: 768px) { .md\:text-left .ornamento { margin-inline: 0; } }
 .foto-moldura { height: 100%; overflow: hidden; border-radius: 2px; box-shadow: var(--sombra); outline: 1px solid color-mix(in oklab, var(--primary) 40%, transparent); outline-offset: 8px; }
+.foto-moldura img { transform: translateZ(0); backface-visibility: hidden; }
 .brilho { box-shadow: 0 0 80px -10px color-mix(in oklab, var(--primary) 60%, transparent), var(--sombra); }
 .sepia-forte { filter: grayscale(1) sepia(0.75) contrast(1.05) brightness(0.95); }
 .sepia-leve { filter: grayscale(0.5) sepia(0.4) saturate(0.85); }
 .papel { background: var(--card); box-shadow: var(--sombra); border: 1px solid var(--border); }
-.folha-livro { background: var(--card); overflow: hidden; will-change: transform; }
+.folha-livro { background: var(--card); overflow: hidden; will-change: transform; backface-visibility: hidden; contain: layout style; }
 .folha-livro .folha-conteudo { background: linear-gradient(90deg, color-mix(in oklab, var(--secondary) 60%, var(--card)), var(--card) 12%, var(--card) 88%, color-mix(in oklab, var(--secondary) 60%, var(--card))); }
 .folha-livro .folha-conteudo.capa { background: radial-gradient(circle at 50% 35%, var(--dourado-claro) 0%, transparent 55%), linear-gradient(160deg, var(--secondary), var(--background) 50%, var(--accent)); }
 .folha-livro .folha-conteudo.consagracao { background: radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--dourado-claro) 60%, var(--card)), var(--card) 70%); }

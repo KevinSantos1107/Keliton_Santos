@@ -144,8 +144,9 @@ const Escrita = memo(function Escrita() {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!ativo || n >= TOTAL_CARTA) return;
-    const delay = n === 0 ? 600 : /[.,—!]/.test(TEXTO_CARTA[n - 1] ?? "") ? 130 : 16 + Math.random() * 18;
-    const t = window.setTimeout(() => setN((x) => x + 1), delay);
+    const passo = n === 0 ? 1 : 2;
+    const delay = n === 0 ? 550 : /[.,—!]/.test(TEXTO_CARTA[n - 1] ?? "") ? 130 : 32;
+    const t = window.setTimeout(() => setN((x) => Math.min(TOTAL_CARTA, x + passo)), delay);
     return () => window.clearTimeout(t);
   }, [ativo, n]);
 
@@ -194,8 +195,23 @@ function Livro() {
   const audio = useRef<HTMLAudioElement>(null);
   const livro = useRef<LivroRef | null>(null);
   const somCtx = useRef<AudioContext | null>(null);
+  const somBuf = useRef<AudioBuffer | null>(null);
   const toqueTap = useRef<{ x: number; y: number; tempo: number } | null>(null);
   const scrollCartaRef = useScrollVerticalNoLivro();
+
+  useEffect(() => {
+    // Pré-decodifica as fotos em tempo ocioso para evitar engasgos na primeira virada de página no mobile
+    const fotos = [quem, inicio, crescimento, consagracao, carta];
+    const t = window.setTimeout(() => {
+      for (const src of fotos) {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = src;
+        img.decode?.().catch(() => {});
+      }
+    }, 600);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     const medir = () => {
@@ -222,10 +238,14 @@ function Livro() {
     try {
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = somCtx.current ?? (somCtx.current = new Ctx());
-      const dur = 0.45;
-      const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) { const t = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * t) ** 2 * (0.6 + 0.4 * Math.random()); }
+      let buf = somBuf.current;
+      if (!buf) {
+        const dur = 0.45;
+        buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) { const t = i / d.length; d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * t) ** 2 * (0.6 + 0.4 * Math.random()); }
+        somBuf.current = buf;
+      }
       const src = ctx.createBufferSource(); src.buffer = buf;
       const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.frequency.value = 2400; f.Q.value = 0.6;
       const g = ctx.createGain(); g.gain.value = 0.06;
@@ -396,7 +416,7 @@ function Livro() {
                 minWidth={tam.celular ? Math.round(tam.w * 0.9) : 280} maxWidth={tam.celular ? tam.w : 660} minHeight={tam.celular ? Math.round(tam.h * 0.9) : 400} maxHeight={tam.celular ? tam.h : 1000}
                 drawShadow maxShadowOpacity={0.55} showCover usePortrait={tam.celular} startPage={pagina} mobileScrollSupport={true}
                 renderOnlyPageLengthChange={true}
-                flippingTime={800} useMouseEvents clickEventForward showPageCorners
+                flippingTime={tam.celular ? 550 : 800} useMouseEvents clickEventForward showPageCorners
                 className="livro-flip" style={{}}
                 onInit={() => { const pf = livro.current?.pageFlip(); patchPortraitBackFlip(pf); patchPortraitReverseBack(pf); }}
                 onFlip={(e: { data: number }) => { setPagina(e.data); somPapel(); tocar(); }}
@@ -411,7 +431,7 @@ function Livro() {
       <button
         aria-label={tocando ? "Pausar música" : "Tocar música"}
         onClick={() => { if (tocando) { audio.current?.pause(); setTocando(false); } else tocar(); }}
-        className="font-ui absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/80 text-primary shadow-sm backdrop-blur-sm transition hover:border-primary sm:right-4 sm:top-4"
+        className="font-ui absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/95 text-primary shadow-sm transition hover:border-primary sm:right-4 sm:top-4 md:bg-background/80 md:backdrop-blur-sm"
       >
         {tocando ? (
           <span className="flex h-4 items-end gap-0.5">{[0, 1, 2].map((i) => <span key={i} className="barra w-0.5 bg-primary" style={{ animationDelay: `${i * 0.15}s` }} />)}</span>
@@ -423,12 +443,12 @@ function Livro() {
           <button
             aria-label="Página anterior"
             onClick={anterior}
-            className="font-ui absolute bottom-4 left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/85 text-xl text-primary shadow-sm backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11"
+            className="font-ui absolute bottom-4 left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/95 text-xl text-primary shadow-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11 md:bg-background/85 md:backdrop-blur-sm"
           >
             ‹
           </button>
 
-          <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-primary/25 bg-background/80 px-3.5 py-1 backdrop-blur-sm sm:bottom-6">
+          <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-primary/25 bg-background/95 px-3.5 py-1 sm:bottom-6 md:bg-background/80 md:backdrop-blur-sm">
             <p className="font-ui whitespace-nowrap text-[10px] uppercase tracking-[0.2em] text-muted-foreground sm:text-[11px]">
               {rotuloAtual} · {pagina}/{total - 1}
             </p>
@@ -439,7 +459,7 @@ function Livro() {
         <button
           aria-label="Próxima página"
           onClick={proxima}
-          className="font-ui absolute bottom-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/85 text-xl text-primary shadow-sm backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11"
+          className="font-ui absolute bottom-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/95 text-xl text-primary shadow-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11 md:bg-background/85 md:backdrop-blur-sm"
         >
           ›
         </button>
