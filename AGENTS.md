@@ -1,0 +1,1 @@
+- Homepage is a single click-through "book" in src/routes/index.tsx; pages are an array, page turning uses react-pageflip (lazy-loaded client-only, avoids SSR window access); each chapter is a photo page + text page; paper sound via WebAudio — keeps audio element mounted so music never restarts.
