@@ -173,11 +173,11 @@
 .sepia-forte { filter: grayscale(1) sepia(0.75) contrast(1.05) brightness(0.95); }
 .sepia-leve { filter: grayscale(0.5) sepia(0.4) saturate(0.85); }
 .papel { background: var(--card); box-shadow: var(--sombra); border: 1px solid var(--border); }
-.folha-livro { background: var(--card); overflow: hidden; }
+.folha-livro { background: var(--card); overflow: hidden; will-change: transform; }
 .folha-livro .folha-conteudo { background: linear-gradient(90deg, color-mix(in oklab, var(--secondary) 60%, var(--card)), var(--card) 12%, var(--card) 88%, color-mix(in oklab, var(--secondary) 60%, var(--card))); }
 .folha-livro .folha-conteudo.capa { background: radial-gradient(circle at 50% 35%, var(--dourado-claro) 0%, transparent 55%), linear-gradient(160deg, var(--secondary), var(--background) 50%, var(--accent)); }
 .folha-livro .folha-conteudo.consagracao { background: radial-gradient(circle at 50% 50%, color-mix(in oklab, var(--dourado-claro) 60%, var(--card)), var(--card) 70%); }
-.livro-flip { box-shadow: var(--sombra); }
+.livro-flip { box-shadow: var(--sombra); transform: translateZ(0); }
 .barra { height: 100%; animation: barra 0.9s ease-in-out infinite alternate; }
 @keyframes barra { from { transform: scaleY(0.3); } to { transform: scaleY(1); } }
 .capa-retrato { box-shadow: var(--sombra); outline: 1px solid var(--primary); outline-offset: 6px; }

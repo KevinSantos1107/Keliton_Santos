@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { forwardRef, lazy, Suspense, useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
+import { forwardRef, lazy, memo, Suspense, useCallback, useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { patchPortraitBackFlip, patchPortraitReverseBack } from "@/lib/patchPageFlip";
 
 const HTMLFlipBook = lazy(() => import("react-pageflip"));
@@ -59,17 +59,17 @@ const Pagina = forwardRef<HTMLDivElement, PaginaProps>(({ children, hard, classN
 ));
 Pagina.displayName = "Pagina";
 
-function Foto({ src, alt, filtro, posicao = "" }: { src: string; alt: string; filtro?: "sepia-forte" | "sepia-leve"; posicao?: string }) {
+const Foto = memo(function Foto({ src, alt, filtro, posicao = "" }: { src: string; alt: string; filtro?: "sepia-forte" | "sepia-leve"; posicao?: string }) {
   return (
     <div className="flex h-full items-center justify-center p-5 pb-16 sm:p-8 sm:pb-16 md:p-10">
       <div className="foto-moldura h-full w-full">
-        <img src={src} alt={alt} className={`h-full w-full object-cover ${posicao} ${filtro ?? ""}`} />
+        <img src={src} alt={alt} decoding="async" className={`h-full w-full object-cover ${posicao} ${filtro ?? ""}`} />
       </div>
     </div>
   );
-}
+});
 
-function PaginaTexto({ n, titulo, children }: { n: string; titulo: string; children: ReactNode }) {
+const PaginaTexto = memo(function PaginaTexto({ n, titulo, children }: { n: string; titulo: string; children: ReactNode }) {
   const scrollHandlers = useScrollVerticalNoLivro();
   return (
     <div
@@ -88,7 +88,7 @@ function PaginaTexto({ n, titulo, children }: { n: string; titulo: string; child
       </div>
     </div>
   );
-}
+});
 
 const CARTA = [
   "Pai,",
@@ -102,7 +102,7 @@ const CARTA = [
 const TEXTO_CARTA = CARTA.join("");
 const TOTAL_CARTA = TEXTO_CARTA.length;
 
-function Escrita({ ativo }: { ativo: boolean }) {
+const Escrita = memo(function Escrita({ ativo }: { ativo: boolean }) {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!ativo || n >= TOTAL_CARTA) return;
@@ -129,7 +129,7 @@ function Escrita({ ativo }: { ativo: boolean }) {
       })}
     </div>
   );
-}
+});
 
 const ROTULOS_PAGINAS = [
   "Capa",
@@ -162,7 +162,14 @@ function Livro() {
     const medir = () => {
       const w = window.innerWidth, h = window.innerHeight;
       const celular = w < 900 || h > w * 1.1;
-      setTam(celular ? { w, h, celular } : { w: 540, h: 740, celular });
+      setTam((prev) => {
+        const prox = celular ? { w, h, celular } : { w: 540, h: 740, celular };
+        // Evita remontar o livro no celular quando apenas a barra do navegador muda a altura
+        if (prev.celular && prox.celular && prev.w === prox.w && Math.abs(prev.h - prox.h) < 120) {
+          return prev;
+        }
+        return prox;
+      });
     };
     medir();
     setMontado(true);
@@ -187,14 +194,14 @@ function Livro() {
     } catch { /* sem som */ }
   }
 
-  function tocar() {
+  const tocar = useCallback(() => {
     const a = audio.current;
     if (!a || !a.paused) return;
     a.volume = 0.5;
     a.play().then(() => setTocando(true)).catch(() => setTocando(false));
-  }
-  const proxima = () => { tocar(); livro.current?.pageFlip().flipNext(); };
-  const anterior = () => livro.current?.pageFlip().flipPrev();
+  }, []);
+  const proxima = useCallback(() => { tocar(); livro.current?.pageFlip().flipNext(); }, [tocar]);
+  const anterior = useCallback(() => livro.current?.pageFlip().flipPrev(), []);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -203,13 +210,13 @@ function Livro() {
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
-  });
+  }, [proxima, anterior]);
 
   const paginas = [
     <Pagina key="capa" hard className="capa">
       <div className="flex h-full flex-col items-center justify-center px-6 py-8 text-center">
         <div className="capa-retrato mb-4 h-28 w-28 overflow-hidden rounded-full sm:mb-6 sm:h-36 sm:w-36 md:h-40 md:w-40">
-          <img src={capa} alt={NOME} className="h-full w-full object-cover object-top" />
+          <img src={capa} alt={NOME} decoding="async" fetchPriority="high" className="h-full w-full object-cover object-top" />
         </div>
         <p className="font-ui text-[11px] uppercase tracking-[0.38em] text-primary sm:text-xs">Uma história de fé</p>
         <h1 className="mt-3 font-display text-4xl text-foreground sm:mt-4 sm:text-5xl md:text-6xl">{NOME}</h1>
@@ -261,7 +268,7 @@ function Livro() {
       </PaginaTexto>
     </Pagina>,
 
-    <Pagina key="f4" className="consagracao"><Foto src={consagracao} alt="Pastor Keliton de braços abertos, celebrando" /></Pagina>,
+    <Pagina key="f4" className="consagracao"><Foto src={consagracao} alt="Pastor Keliton pregando com o microfone" posicao="object-[50%_20%]" /></Pagina>,
     <Pagina key="t4" className="consagracao">
       <PaginaTexto n="Capítulo IV" titulo="A consagração">
         <p className="text-[17px] font-medium text-foreground sm:text-[19px]">Existem momentos que carregam o significado de muitos anos. A sua consagração é um deles.</p>
@@ -304,7 +311,7 @@ function Livro() {
 
   return (
     <main className="livro relative flex h-[100dvh] w-full items-center justify-center overflow-hidden select-none">
-      <audio ref={audio} src={trilha} loop preload="auto" />
+      <audio ref={audio} src={trilha} loop preload="none" />
       <div className={tam.celular ? "h-full w-full" : "h-[90vh] w-[min(94vw,1320px)]"}>
         {montado && (
           <Suspense fallback={null}>
