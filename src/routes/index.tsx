@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { forwardRef, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { forwardRef, lazy, Suspense, useEffect, useRef, useState, type ReactNode, type TouchEvent } from "react";
 import { patchPortraitBackFlip, patchPortraitReverseBack } from "@/lib/patchPageFlip";
 
 const HTMLFlipBook = lazy(() => import("react-pageflip"));
@@ -28,6 +28,29 @@ export const Route = createFileRoute("/")({
   component: Livro,
 });
 
+function useScrollVerticalNoLivro() {
+  const toqueInicio = useRef<{ x: number; y: number } | null>(null);
+
+  const onTouchStart = (e: TouchEvent<HTMLDivElement>) => {
+    const t = e.touches[0];
+    if (t) toqueInicio.current = { x: t.clientX, y: t.clientY };
+  };
+
+  const onTouchMove = (e: TouchEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight <= el.clientHeight) return;
+    const t = e.touches[0];
+    const ini = toqueInicio.current;
+    if (!t || !ini) return;
+    const dx = Math.abs(t.clientX - ini.x);
+    const dy = Math.abs(t.clientY - ini.y);
+    // Permite rolar textos longos na vertical sem que o page-flip intercepte o gesto
+    if (dy > dx) e.stopPropagation();
+  };
+
+  return { onTouchStart, onTouchMove };
+}
+
 type PaginaProps = { children: ReactNode; hard?: boolean; className?: string };
 const Pagina = forwardRef<HTMLDivElement, PaginaProps>(({ children, hard, className = "" }, ref) => (
   <div ref={ref} data-density={hard ? "hard" : "soft"} className="folha-livro">
@@ -38,7 +61,7 @@ Pagina.displayName = "Pagina";
 
 function Foto({ src, alt, filtro, posicao = "" }: { src: string; alt: string; filtro?: "sepia-forte" | "sepia-leve"; posicao?: string }) {
   return (
-    <div className="flex h-full items-center justify-center p-6 md:p-10">
+    <div className="flex h-full items-center justify-center p-5 pb-16 sm:p-8 sm:pb-16 md:p-10">
       <div className="foto-moldura h-full w-full">
         <img src={src} alt={alt} className={`h-full w-full object-cover ${posicao} ${filtro ?? ""}`} />
       </div>
@@ -47,23 +70,34 @@ function Foto({ src, alt, filtro, posicao = "" }: { src: string; alt: string; fi
 }
 
 function PaginaTexto({ n, titulo, children }: { n: string; titulo: string; children: ReactNode }) {
+  const scrollHandlers = useScrollVerticalNoLivro();
   return (
-    <div className="flex h-full flex-col justify-center overflow-y-auto px-7 py-10 text-center md:px-12">
-      <p className="font-ui text-xs uppercase tracking-[0.35em] text-primary">{n}</p>
-      <h2 className="mt-3 font-display text-4xl leading-tight text-foreground md:text-5xl">{titulo}</h2>
-      <div className="ornamento mx-auto mt-5 mb-6" />
-      <div className="space-y-4 font-display text-lg leading-relaxed text-foreground/85">{children}</div>
+    <div
+      {...scrollHandlers}
+      className="pagina-scroll flex h-full flex-col overflow-y-auto px-6 pt-14 pb-20 sm:px-9 md:px-11 md:py-10"
+    >
+      <div className="my-auto mx-auto w-full max-w-[44ch]">
+        <header className="text-center">
+          <p className="font-ui text-[11px] uppercase tracking-[0.32em] text-primary sm:text-xs">{n}</p>
+          <h2 className="mt-2 font-display text-3xl leading-tight text-foreground sm:text-4xl md:text-[2.65rem]">{titulo}</h2>
+          <div className="ornamento mx-auto mt-3.5 mb-5 sm:mt-4 sm:mb-6" />
+        </header>
+        <div className="capitulo-corpo space-y-3.5 text-left font-display text-[15.5px] leading-[1.62] text-foreground/88 sm:text-[17px] md:text-[17.5px] md:leading-[1.68]">
+          {children}
+        </div>
+      </div>
     </div>
   );
 }
 
 const CARTA = [
   "Pai,",
-  "Obrigado por me mostrar Deus no jeito como você vive. Por cada oração, cada conselho, cada abraço nos dias difíceis.",
-  "Ver você chegar até aqui é ver a fidelidade de Deus com os meus próprios olhos. Tenho muito orgulho do homem, do pai e agora do pastor que você é.",
-  "Que o Senhor continue te usando — e que a gente esteja sempre ao seu lado.",
-  "Com todo o meu amor,",
-  "sua família",
+  "Hoje é um daqueles momentos em que o coração fica cheio de orgulho. Ver você chegando até aqui me faz pensar em toda a sua caminhada e em como é especial poder acompanhar mais essa etapa da sua vida.",
+  "Quero que saiba o quanto eu te amo e o quanto você é importante para mim. Tenho em você uma grande inspiração, não apenas pela sua caminhada com Deus, mas pelo homem que você é. Admiro sua maneira de enxergar a vida, sua dedicação, sua inteligência e, principalmente, o carinho e o cuidado que sempre teve comigo.",
+  "Obrigado por estar presente, por apoiar meus sonhos, por acreditar em mim, pelos conselhos e por todos os ensinamentos que carrego comigo. Ter você como pai é algo pelo qual sou muito grato.",
+  "Desejo que essa nova fase seja repleta de bênçãos, que você tenha sempre sabedoria, força e saúde para continuar sua caminhada. Que Deus permita que você realize seus sonhos e continue usando sua vida para alcançar e transformar outras vidas.",
+  "Tenho muito orgulho de você, pai. E, independentemente de qualquer título, sempre vou olhar para você com o mesmo amor, carinho e admiração.",
+  "Eu te amo!",
 ];
 const TEXTO_CARTA = CARTA.join("");
 const TOTAL_CARTA = TEXTO_CARTA.length;
@@ -72,18 +106,21 @@ function Escrita({ ativo }: { ativo: boolean }) {
   const [n, setN] = useState(0);
   useEffect(() => {
     if (!ativo || n >= TOTAL_CARTA) return;
-    const t = window.setTimeout(() => setN((x) => x + 1), n === 0 ? 900 : /[.,—]/.test(TEXTO_CARTA[n - 1] ?? "") ? 260 : 30 + Math.random() * 45);
+    const delay = n === 0 ? 600 : /[.,—!]/.test(TEXTO_CARTA[n - 1] ?? "") ? 130 : 16 + Math.random() * 18;
+    const t = window.setTimeout(() => setN((x) => x + 1), delay);
     return () => window.clearTimeout(t);
   }, [ativo, n]);
+
   let resto = n;
   return (
-    <div className="font-mao mt-4 space-y-2 text-[1.35rem] leading-snug text-[oklch(0.32_0.06_260)] sm:text-2xl md:text-3xl lg:text-2xl xl:text-3xl">
+    <div className="font-mao mt-3 space-y-2.5 text-[1.2rem] leading-[1.38] text-[oklch(0.32_0.06_260)] sm:text-[1.35rem] md:text-[1.42rem]">
       {CARTA.map((linha, i) => {
         const vis = Math.max(0, Math.min(linha.length, resto));
-        const escrevendo = ativo && n < TOTAL_CARTA && resto >= 0 && (resto < linha.length);
+        const escrevendo = ativo && n < TOTAL_CARTA && resto >= 0 && resto < linha.length;
+        const ultima = i === CARTA.length - 1;
         resto -= linha.length;
         return (
-          <p key={i} className={i >= 4 ? (i === 5 ? "text-3xl" : "pt-2") : ""}>
+          <p key={i} className={ultima ? "pt-1.5 text-[1.5rem] font-semibold text-primary sm:text-[1.7rem]" : i === 0 ? "text-[1.35rem] sm:text-[1.5rem]" : ""}>
             <span>{linha.slice(0, vis)}</span>
             {escrevendo && <span className="caneta" aria-hidden />}
             <span className="opacity-0">{linha.slice(vis)}</span>
@@ -94,7 +131,22 @@ function Escrita({ ativo }: { ativo: boolean }) {
   );
 }
 
-type Livro = { pageFlip: () => { flipNext: () => void; flipPrev: () => void } };
+const ROTULOS_PAGINAS = [
+  "Capa",
+  "Capítulo I",
+  "Capítulo I · Quem ele é",
+  "Capítulo II",
+  "Capítulo II · O início",
+  "Capítulo III",
+  "Capítulo III · Crescimento",
+  "Capítulo IV",
+  "Capítulo IV · A consagração",
+  "Uma carta para você",
+  "Uma carta para você",
+  "Contracapa",
+];
+
+type LivroRef = { pageFlip: () => { flipNext: () => void; flipPrev: () => void } };
 
 function Livro() {
   const [tocando, setTocando] = useState(false);
@@ -102,14 +154,15 @@ function Livro() {
   const [tam, setTam] = useState({ w: 520, h: 720, celular: false });
   const [pagina, setPagina] = useState(0);
   const audio = useRef<HTMLAudioElement>(null);
-  const livro = useRef<Livro | null>(null);
+  const livro = useRef<LivroRef | null>(null);
   const somCtx = useRef<AudioContext | null>(null);
+  const scrollCarta = useScrollVerticalNoLivro();
 
   useEffect(() => {
     const medir = () => {
       const w = window.innerWidth, h = window.innerHeight;
       const celular = w < 900 || h > w * 1.1;
-      setTam(celular ? { w, h, celular } : { w: 520, h: 720, celular });
+      setTam(celular ? { w, h, celular } : { w: 540, h: 740, celular });
     };
     medir();
     setMontado(true);
@@ -154,73 +207,112 @@ function Livro() {
 
   const paginas = [
     <Pagina key="capa" hard className="capa">
-      <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-        <div className="capa-retrato mb-6 h-32 w-32 overflow-hidden rounded-full md:h-40 md:w-40">
+      <div className="flex h-full flex-col items-center justify-center px-6 py-8 text-center">
+        <div className="capa-retrato mb-4 h-28 w-28 overflow-hidden rounded-full sm:mb-6 sm:h-36 sm:w-36 md:h-40 md:w-40">
           <img src={capa} alt={NOME} className="h-full w-full object-cover object-top" />
         </div>
-        <p className="font-ui text-xs uppercase tracking-[0.4em] text-primary">Uma história de fé</p>
-        <h1 className="mt-4 font-display text-5xl text-foreground md:text-6xl">{NOME}</h1>
-        <p className="mt-3 font-ui text-[10px] uppercase tracking-[0.3em] text-muted-foreground">{NOME_COMPLETO}</p>
-        <div className="ornamento mx-auto mt-6" />
-        <p className="mt-6 max-w-xs font-display text-xl italic text-foreground/80">“Combati o bom combate, acabei a carreira, guardei a fé.”</p>
-        <p className="mt-2 font-ui text-xs tracking-widest text-muted-foreground">2 TIMÓTEO 4:7</p>
-        <button onClick={(e) => { e.stopPropagation(); proxima(); }}
-          className="font-ui mt-8 rounded-full border border-primary bg-primary px-8 py-3 text-sm uppercase tracking-[0.25em] text-primary-foreground shadow-[var(--sombra)] transition hover:scale-105">
+        <p className="font-ui text-[11px] uppercase tracking-[0.38em] text-primary sm:text-xs">Uma história de fé</p>
+        <h1 className="mt-3 font-display text-4xl text-foreground sm:mt-4 sm:text-5xl md:text-6xl">{NOME}</h1>
+        <p className="mt-2 font-ui text-[10px] uppercase tracking-[0.28em] text-muted-foreground sm:mt-3">{NOME_COMPLETO}</p>
+        <div className="ornamento mx-auto mt-4 sm:mt-6" />
+        <p className="mt-4 max-w-xs font-display text-lg italic leading-snug text-foreground/80 sm:mt-6 sm:text-xl">
+          “Combati o bom combate, terminei a corrida, guardei a fé.”
+        </p>
+        <p className="mt-2 font-ui text-[11px] tracking-widest text-muted-foreground sm:text-xs">2 TIMÓTEO 4:7</p>
+        <button
+          onClick={(e) => { e.stopPropagation(); proxima(); }}
+          className="font-ui mt-6 rounded-full border border-primary bg-primary px-7 py-2.5 text-xs uppercase tracking-[0.25em] text-primary-foreground shadow-[var(--sombra)] transition hover:scale-105 sm:mt-8 sm:px-8 sm:py-3 sm:text-sm"
+        >
           Abrir o livro
         </button>
       </div>
     </Pagina>,
-    <Pagina key="f1"><Foto src={quem} alt="Meu pai pregando" posicao="object-[50%_12%]" /></Pagina>,
-    <Pagina key="t1"><PaginaTexto n="Capítulo I" titulo="Quem ele é">
-      <p>Antes de qualquer título, ele é um homem de fé. Daqueles que oram em silêncio e agem com o coração aberto.</p>
-      <p>Marido dedicado, pai presente, trabalhador incansável. Um exemplo que não precisa de palavras — basta olhar para a forma como ele vive.</p>
-    </PaginaTexto></Pagina>,
-    <Pagina key="f2"><Foto src={inicio} alt="Meu pai em um passeio" filtro="sepia-forte" /></Pagina>,
-    <Pagina key="t2"><PaginaTexto n="Capítulo II" titulo="O início">
-      <p>Tudo começou com um chamado simples e um sim sincero. Como evangelista, ele saiu levando a Palavra com a coragem de quem sabe em quem crê.</p>
-      <p>Foram passos pequenos, portas batidas, visitas, conversas — sementes lançadas com fé, sem pressa de ver a colheita.</p>
-    </PaginaTexto></Pagina>,
-    <Pagina key="f3"><Foto src={crescimento} alt="Meu pai à beira-mar" filtro="sepia-leve" /></Pagina>,
-    <Pagina key="t3"><PaginaTexto n="Capítulo III" titulo="Crescimento">
-      <p>O tempo trouxe raízes mais fundas. Como presbítero, ele aprendeu a cuidar, aconselhar e servir com ainda mais zelo.</p>
-      <p>Cada desafio virou aprendizado, cada lágrima virou oração. A fé amadureceu — firme, constante, fiel.</p>
-    </PaginaTexto></Pagina>,
-    <Pagina key="f4" className="consagracao"><Foto src={consagracao} alt="Meu pai de braços abertos, celebrando" /></Pagina>,
-    <Pagina key="t4" className="consagracao"><PaginaTexto n="Capítulo IV" titulo="A consagração">
-      <p className="text-2xl">Hoje, o céu e a terra celebram.</p>
-      <p>Toda a caminhada — cada sermão, cada visita, cada joelho dobrado — encontra aqui o seu coroamento. Ele é consagrado <em>pastor</em>.</p>
-      <p>Não como fim da estrada, mas como a confirmação de que Deus honra quem permanece fiel.</p>
-    </PaginaTexto></Pagina>,
-    <Pagina key="f5"><Foto src={carta} alt="Meu pai com a família" /></Pagina>,
+
+    <Pagina key="f1"><Foto src={quem} alt="Pastor Keliton pregando" posicao="object-[50%_12%]" /></Pagina>,
+    <Pagina key="t1">
+      <PaginaTexto n="Capítulo I" titulo="Quem ele é">
+        <p>Antes de qualquer título, existe um homem. Antes de ser chamado de pastor, existe alguém que, dentro de casa, sempre foi chamado de pai.</p>
+        <p>Um homem de honra, de coração tranquilo e espírito alegre. Alguém que nunca deixou de buscar o melhor para sua família, que esteve presente, acompanhou cada etapa e fez dos seus conselhos e ensinamentos parte da nossa história.</p>
+        <p>Sua maneira de enxergar a vida, sua inteligência e seu jeito de lidar com as pessoas são características que despertam admiração. Mas, acima de tudo, é o homem que você é que nos faz ter tanto orgulho.</p>
+        <p>Talvez você nem perceba quantas coisas ensinou ao longo dos anos, quantas vezes foi exemplo sem precisar dizer uma palavra e quantas vidas tocou simplesmente sendo quem é.</p>
+        <p>Hoje, celebramos uma nova etapa da sua caminhada. Mas, para nós, o carinho, a admiração e o amor por você sempre existiram, muito antes de qualquer título.</p>
+      </PaginaTexto>
+    </Pagina>,
+
+    <Pagina key="f2"><Foto src={inicio} alt="Pastor Keliton em um passeio" filtro="sepia-forte" /></Pagina>,
+    <Pagina key="t2">
+      <PaginaTexto n="Capítulo II" titulo="O início">
+        <p>Toda grande história tem um começo. E, às vezes, os começos mais importantes acontecem de maneiras que jamais poderíamos imaginar. A sua começou de forma inesperada.</p>
+        <p>Em um dia comum, enquanto passava de carro em frente a uma igreja, você ouviu uma voz dizendo para parar. Sem compreender o que estava acontecendo, deu algumas voltas pelo quarteirão, mas a voz continuava. A igreja costumava estar cheia, encontrar uma vaga era difícil, mas naquele dia havia um lugar disponível, justamente em frente à entrada.</p>
+        <p>Você decidiu parar. E aquele que parecia ser apenas mais um dia se tornou o primeiro passo de uma caminhada que mudaria sua história.</p>
+        <p>Antes disso, a música já fazia parte da sua vida. Houve um tempo em que você cantava sertanejo ao lado do seu irmão, formando uma dupla que guardava suas próprias histórias. Mais tarde, a música continuaria presente em sua trajetória, agora encontrando um novo espaço no louvor.</p>
+        <p>Assim começaram os primeiros passos de uma caminhada que, ao longo dos anos, o levaria a servir, cuidar de pessoas e descobrir cada vez mais o propósito de Deus para sua vida.</p>
+      </PaginaTexto>
+    </Pagina>,
+
+    <Pagina key="f3"><Foto src={crescimento} alt="Pastor Keliton à beira-mar" filtro="sepia-leve" /></Pagina>,
+    <Pagina key="t3">
+      <PaginaTexto n="Capítulo III" titulo="Crescimento">
+        <p>Ao longo dos anos, sua caminhada com Deus foi sendo construída passo a passo. O que começou com uma visita inesperada à igreja se tornou uma história de dedicação, serviço e compromisso com o Reino.</p>
+        <p>Durante boa parte dessa trajetória, o louvor foi uma das formas pelas quais você serviu. Mais tarde, vieram novas responsabilidades: primeiro como evangelista e, depois, como presbítero. Cada etapa trouxe novas oportunidades de servir, aprender e cuidar de pessoas.</p>
+        <p>Você sempre demonstrou disposição para ajudar, atenção aos irmãos e prazer em aconselhar. Também encontrou na pregação uma maneira especial de compartilhar aquilo em que acredita. Com um jeito próprio de transmitir a Palavra, suas mensagens conquistaram pessoas e passaram a levá-lo também a outras igrejas, onde frequentemente é convidado para pregar.</p>
+        <p>Sua dedicação também se revela na maneira como busca novas formas de fortalecer a igreja e aproximar as pessoas. Ao conhecer, em outras igrejas, experiências com grupos de comunhão, você encontrou inspiração para iniciar o Karpos, um projeto que hoje faz parte da sua dedicação e do seu cuidado com a igreja.</p>
+        <p>Talvez nem todas as mudanças que Deus realizou em você possam ser colocadas em palavras. Mas elas fazem parte de uma história que continua sendo escrita, através de cada serviço, cada mensagem e cada pessoa que encontra em você alguém disposto a ajudar.</p>
+      </PaginaTexto>
+    </Pagina>,
+
+    <Pagina key="f4" className="consagracao"><Foto src={consagracao} alt="Pastor Keliton de braços abertos, celebrando" /></Pagina>,
+    <Pagina key="t4" className="consagracao">
+      <PaginaTexto n="Capítulo IV" titulo="A consagração">
+        <p className="text-[17px] font-medium text-foreground sm:text-[19px]">Existem momentos que carregam o significado de muitos anos. A sua consagração é um deles.</p>
+        <p>Depois de uma longa caminhada de fé, dedicação e serviço, chega o momento de receber oficialmente um título que, de certa forma, muitas pessoas já reconheciam em você há muito tempo.</p>
+        <p>Para quem acompanhou sua trajetória, essa não é apenas a chegada de uma nova posição, mas o reconhecimento de uma história construída ao longo dos anos. Uma história de alguém que se dedicou à igreja, compartilhou a Palavra, aconselhou pessoas e esteve disposto a servir.</p>
+        <p>Para nós, sua família, esse momento é motivo de um orgulho imenso. É emocionante ver você alcançar essa etapa e poder celebrar tudo o que construiu até aqui.</p>
+        <p>Queremos que você saiba que reconhecemos sua caminhada, temos orgulho do homem que você é e estaremos ao seu lado nessa nova fase. O título de pastor chega oficialmente agora, mas o nosso respeito, carinho e admiração por você vêm de muito antes.</p>
+      </PaginaTexto>
+    </Pagina>,
+
+    <Pagina key="f5"><Foto src={carta} alt="Pastor Keliton com a família" /></Pagina>,
     <Pagina key="t5">
-      <div className="flex h-full flex-col justify-center overflow-y-auto px-6 py-8 md:px-10">
-        <p className="font-ui text-xs uppercase tracking-[0.35em] text-primary">Uma carta para você</p>
-        <Escrita ativo={tam.celular ? pagina >= 10 : pagina >= 9} />
+      <div
+        {...scrollCarta}
+        className="pagina-scroll flex h-full flex-col overflow-y-auto px-6 pt-14 pb-20 sm:px-9 md:px-10 md:py-10"
+      >
+        <div className="my-auto mx-auto w-full max-w-[42ch]">
+          <p className="font-ui text-[11px] uppercase tracking-[0.35em] text-primary sm:text-xs">Uma carta para você</p>
+          <div className="ornamento mt-3 mb-2 !mx-0 w-14" />
+          <Escrita ativo={tam.celular ? pagina >= 10 : pagina >= 9} />
+        </div>
       </div>
     </Pagina>,
+
     <Pagina key="contracapa" hard className="capa">
       <div className="flex h-full flex-col items-center justify-center px-8 text-center">
         <div className="ornamento mx-auto" />
-        <p className="mt-6 font-display text-3xl italic text-foreground/85">“Apascentai o rebanho de Deus que está entre vós.”</p>
-        <p className="mt-3 font-ui text-xs tracking-widest text-muted-foreground">1 PEDRO 5:2</p>
+        <p className="mt-6 max-w-sm font-display text-2xl italic leading-relaxed text-foreground/85 sm:text-3xl">
+          “Pastoreai o rebanho de Deus que está entre vós, não por constrangimento, mas espontaneamente, como Deus quer.”
+        </p>
+        <p className="mt-4 font-ui text-xs tracking-widest text-muted-foreground">1 PEDRO 5:2</p>
         <p className="mt-10 font-display text-2xl text-foreground">{NOME}</p>
+        <p className="mt-1 font-ui text-[10px] uppercase tracking-[0.28em] text-muted-foreground">{NOME_COMPLETO}</p>
         <div className="ornamento mx-auto mt-6" />
       </div>
     </Pagina>,
   ];
   const total = paginas.length;
+  const rotuloAtual = ROTULOS_PAGINAS[pagina] ?? "";
 
   return (
     <main className="livro relative flex h-[100dvh] w-full items-center justify-center overflow-hidden select-none">
       <audio ref={audio} src={trilha} loop preload="auto" />
-      <div className={tam.celular ? "h-full w-full" : "h-[88vh] w-[min(94vw,1300px)]"}>
+      <div className={tam.celular ? "h-full w-full" : "h-[90vh] w-[min(94vw,1320px)]"}>
         {montado && (
           <Suspense fallback={null}>
             {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
             <HTMLFlipBook {...({} as any)} key={`${tam.w}x${tam.h}`}
               ref={livro}
               width={tam.w} height={tam.h} size="stretch"
-              minWidth={tam.celular ? Math.round(tam.w * 0.9) : 280} maxWidth={tam.celular ? tam.w : 650} minHeight={tam.celular ? Math.round(tam.h * 0.9) : 400} maxHeight={tam.celular ? tam.h : 1000}
+              minWidth={tam.celular ? Math.round(tam.w * 0.9) : 280} maxWidth={tam.celular ? tam.w : 660} minHeight={tam.celular ? Math.round(tam.h * 0.9) : 400} maxHeight={tam.celular ? tam.h : 1000}
               drawShadow maxShadowOpacity={0.55} showCover usePortrait={tam.celular} startPage={pagina} mobileScrollSupport={false}
               flippingTime={800} useMouseEvents clickEventForward showPageCorners
               className="livro-flip" style={{}}
@@ -236,7 +328,7 @@ function Livro() {
       <button
         aria-label={tocando ? "Pausar música" : "Tocar música"}
         onClick={() => { if (tocando) { audio.current?.pause(); setTocando(false); } else tocar(); }}
-        className="font-ui absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/70 text-primary backdrop-blur-sm"
+        className="font-ui absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/80 text-primary shadow-sm backdrop-blur-sm transition hover:border-primary sm:right-4 sm:top-4"
       >
         {tocando ? (
           <span className="flex h-4 items-end gap-0.5">{[0, 1, 2].map((i) => <span key={i} className="barra w-0.5 bg-primary" style={{ animationDelay: `${i * 0.15}s` }} />)}</span>
@@ -244,12 +336,30 @@ function Livro() {
       </button>
 
       {pagina > 0 && (
-        <button aria-label="Página anterior" onClick={anterior}
-          className="font-ui absolute bottom-5 left-4 z-10 h-11 w-11 rounded-full border border-primary/40 bg-background/70 text-xl text-primary backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground">‹</button>
+        <>
+          <button
+            aria-label="Página anterior"
+            onClick={anterior}
+            className="font-ui absolute bottom-4 left-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/85 text-xl text-primary shadow-sm backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11"
+          >
+            ‹
+          </button>
+
+          <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2 rounded-full border border-primary/25 bg-background/80 px-3.5 py-1 backdrop-blur-sm sm:bottom-6">
+            <p className="font-ui whitespace-nowrap text-[10px] uppercase tracking-[0.2em] text-muted-foreground sm:text-[11px]">
+              {rotuloAtual} · {pagina}/{total - 1}
+            </p>
+          </div>
+        </>
       )}
       {pagina < total - 1 && pagina > 0 && (
-        <button aria-label="Próxima página" onClick={proxima}
-          className="font-ui absolute bottom-5 right-4 z-10 h-11 w-11 rounded-full border border-primary/40 bg-background/70 text-xl text-primary backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground">›</button>
+        <button
+          aria-label="Próxima página"
+          onClick={proxima}
+          className="font-ui absolute bottom-4 right-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-primary/40 bg-background/85 text-xl text-primary shadow-sm backdrop-blur-sm transition hover:bg-primary hover:text-primary-foreground sm:bottom-5 sm:h-11 sm:w-11"
+        >
+          ›
+        </button>
       )}
     </main>
   );

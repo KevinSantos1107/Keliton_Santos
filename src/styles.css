@@ -184,3 +184,29 @@
 .font-mao { font-family: "Caveat", cursive; }
 .caneta { display: inline-block; width: 2px; height: 1em; margin-left: 1px; vertical-align: -0.12em; background: currentColor; animation: piscar 0.8s steps(1) infinite; }
 @keyframes piscar { 50% { opacity: 0; } }
+
+/* Elegant thin scrollbar for long chapters inside book pages */
+.pagina-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--primary) 35%, transparent) transparent;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.pagina-scroll::-webkit-scrollbar { width: 4px; }
+.pagina-scroll::-webkit-scrollbar-track { background: transparent; }
+.pagina-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--primary) 35%, transparent);
+  border-radius: 9999px;
+}
+
+/* Subtle drop-cap on the first paragraph of each chapter */
+.capitulo-corpo > p:first-of-type::first-letter {
+  font-family: var(--font-display);
+  font-size: 2.15em;
+  line-height: 0.85;
+  float: left;
+  padding-right: 0.14em;
+  padding-top: 0.06em;
+  color: var(--primary);
+  font-weight: 500;
+}
